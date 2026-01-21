@@ -1,0 +1,47 @@
+version: "3.8"
+
+services:
+  mssql:
+    build:
+      context: ./mssql
+      dockerfile: Dockerfile
+    image: mssql
+    container_name: mssql
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql-data:/var/opt/mssql
+    networks:
+      - app-network
+
+  # The environment variables are injected to the container when the docker compose up is run, so getting a shell of a container and running below command will load the env values that are defined here
+  # docker exec -it django bash
+  # printenv
+
+  django:
+    build:
+      context: ./core
+      dockerfile: Dockerfile.prod
+    image: django
+    container_name: django
+    ports:
+      - "8000:8000"
+    environment:
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "*"
+      DB_NAME: MYDB
+      DB_USER: SA
+      DB_PASSWORD: YourPassword123
+      DB_HOST: mssql
+      DB_PORT: 1433
+    depends_on:
+      - mssql
+    networks:
+      - app-network
+
+volumes:
+  mssql-data:
+
+networks:
+  app-network:
+    driver: bridge

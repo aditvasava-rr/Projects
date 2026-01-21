@@ -1,0 +1,11 @@
+services:
+  app:
+    build: .
+    container_name: nodecontainer
+    env_file:
+      - .env
+    environment:
+      APP_NAME: ${APP_NAME:-app-name-defined-in-docker-compose}
+      APP_PORT: ${APP_PORT:-5506}
+      NODE_ENV: ${NODE_ENV:-unstaged}
+      EXTRA_VAR: hello-from-compose

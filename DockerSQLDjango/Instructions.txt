@@ -1,0 +1,213 @@
+This project is developed to see how django connects to a sql service,
+The main part of this app is to see during and after connection of django to sql, what change happens in the database
+
+-----------------------------------------------------------------
+SQL Server Setup
+
+Pretty straightforward, the dockerfile sets up the mssql service, copies the schemal definition and seed file to /tmp/ inside the container, copies the init-db script and executes this when container starts
+
+Credentials
+    HOST - mssql
+    PORT - 1433
+    SERVER(NAME/IP) - localhost
+    USER - SA
+    PASSWORD - YourPassword123
+
+The docker compose file creates a docker volume, that stores data of container at location /var/opt/mssql. This is the place where data inside all the tables of database is stored.
+The host port 1433 is mapped to port 1433 in the container.
+
+##################
+About Database
+
+A database named MYDB is created, in which 4 tables are created, the model definition is as followed
+
+- Cars
+    ID (PK)
+    Brand
+    Model
+    Year
+    Price
+    Is_Available
+
+- Customers
+    ID (PK)
+    Full_Name
+    Email
+    Phone
+    Created_At
+
+- Payments
+    ID (PK)
+    Sale_ID (FK to Sales Table)
+    Method
+    Amount
+    Payment_Date
+
+- Sales
+    ID (PK)
+    Car_ID (FK to Cars Table)
+    Customer_ID (FK to Customers Table)
+    Sale_Date
+    Sale_Price
+
+-----------------------------------------------------------------
+Django Project Setup
+
+django-admin startproject core
+python manage.py startapp healthcheck
+
+core
+    core
+        - settings.py
+        - urls.py
+        - asgi.py
+        - wsgi.py
+    
+    manage.py
+
+    healthcheck
+        - migrations/
+        - admin.py
+        - apps.py
+        - models.py
+        - tests.py
+        - views.py
+
+The Django Dockerfile, starts a django app on port 8000.
+Host port 8000 is mapped to port 8000 of container.
+
+The django app is bind mounted to /app of container. Environment variables are defined in the docker-compose.
+
+When the very first time, the services run, django connects to the sql service, shows logs of connection successfull, nothing happens to the database. No django built-in tables are created, the existing tables are untouched. Basically django just tries to connect to db using the credentials.
+
+This command created the models.py file
+docker compose exec django python manage.py inspectdb > models.py
+
+In the file,
+managed = False tells Django:
+“This table already exists”, “Do NOT create, alter, or delete it”
+
+Primary keys are defined
+Foreign keys are wired correctly
+
+Django ORM will:
+- Read
+- Insert
+- Update
+- Delete
+
+All without touching schema.
+
+How to prevent Django from creating built-in tables
+This is the important part.
+
+The truth (important)
+Django will NOT create any tables unless you run migrations.
+
+So, No migrations = no tables.
+
+What you must do (strict rules)
+
+######################################
+1. Never run migrate
+
+Do not run:
+python manage.py migrate
+
+If you never run this, Django will never create:
+
+auth_user
+django_migrations
+django_content_type
+django_admin_log
+etc.
+
+######################################
+2. Keep managed = False
+
+You already did this correctly.
+
+class Meta:
+    managed = False
+
+
+This ensures:
+Even if someone accidentally runs migrations later
+Django will ignore these tables
+
+######################################
+3. Optional: Disable migrations entirely (extra safety)
+
+If you want absolute guarantee, add this to settings.py:
+
+class DisableMigrations:
+    def __contains__(self, item):
+        return True
+
+    def __getitem__(self, item):
+        return None
+
+MIGRATION_MODULES = DisableMigrations()
+
+
+This makes migrate a no-op.
+
+######################################
+4. You can even remove Django apps you don’t need
+
+If you’re not using admin/auth at all:
+
+INSTALLED_APPS = [
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "yourapp",
+]
+
+What actually causes Django tables to appear ?
+
+Only these commands:
+python manage.py migrate
+python manage.py makemigrations
+
+And even then:
+makemigrations only creates Python files
+migrate is the one that touches DB
+
+!!! No request, view, API, or shell action does this.
+
+So, what I did, created a function in views.py file, GET method that fetches all the cars and a POST Method that allows to add car. Added urls for this as well. Still no makemigrations or migrate command was executed.
+
+From postman, the get/post methods seemed to be working. Now I did makemigrations, based on the models.py file, it generated the 0001_initial.py migration file and when I did migrate, it updated the database, so now, the django built-in tables were also added.
+Modified the settings.py where django managed built-in tables are not added to the database.
+
+-----------------------------------------------------------------------------------
+
+Just one question, if I know that already, there exists a database with proper structure, I just want django to connect to the database, do I still require the models.py file ?
+
+Why models exist in Django (core concept)
+models.py is not about creating tables.
+
+It is about:
+Mapping Python classes → DB tables
+Mapping fields → columns
+Mapping relations → foreign keys
+Letting Django generate SQL safely
+
+So even if:
+- DB exists
+- Schema is owned elsewhere
+- Tables must never change
+You still need models if you want ORM features.
+
+Without models:
+- Django has no idea what cars table is
+- No field names
+- No relations
+- No validation
+
+But it is possible to make changes to the database using raw sql queries written in django views, this can be done without models.
+basically, through models.py we let django do the database management without writing SQL Logic.
+
+Now the question is what happens when django runs in production.
+Added Dockerfile.prod for production version of django, uses gunicorn to run django in production.
+Once the image is built that is the final version, this is no longer development mode, so any changes done to the backend will not reflect in the container, it needs to be rebuilt.

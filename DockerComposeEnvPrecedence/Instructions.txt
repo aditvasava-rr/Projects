@@ -1,0 +1,40 @@
+This is a simple node js application built to see the precedence of environment variables.
+
+Created "DockerComposeEnvPrecendence" directory in downloads
+
+npm init
+created 3 files - app.js, Dockerfile, docker-compose.yml
+
+1. docker-compose environment section
+2. docker-compose env-file (.env)
+3. Dockerfile Environment
+4. Base Image defaults
+
+One important clarification
+• .env is NOT automatically available inside the container
+• docker-compose reads it and injects values
+• Inside the container, everything is just environment variables
+
+Before this was the docker-compose file, the environment variables were hard-coded, right now they are in '${}'
+---
+version: "3.9"
+
+services:
+  app:
+    build: .
+    container_name: env-demo-container
+    env_file:
+      - .env
+    environment:
+      APP_NAME: from-compose-environment
+      EXTRA_VAR: hello-from-compose
+    command: npm start
+---
+Run the container by giving env value in the terminal
+APP_NAME=terminal-value docker compose up
+
+Order of resolution:
+1.Terminal variables (PowerShell, CMD, Bash)
+2. .env file
+3. Default value in compose
+4. Dockerfile ENVIRONMENT (if nothing else sets it)
